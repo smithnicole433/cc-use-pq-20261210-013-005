@@ -12,6 +12,12 @@ export const services = {
   other: { name:'其他服务', team:'general', article:'咨询人工',
     answer:'请直接进入人工接待。', direct:true },
 };
+export const facilities = {
+  lift:{ name:'一号电梯' },
+  water:{ name:'生活水泵' },
+  gate:{ name:'门禁系统' },
+  light:{ name:'公共照明' },
+};
 export const lanes = { general:'综合受理', payment:'账务与资料' };
 export const seats = {
   G1:{ name:'综合一席', lanes:['general'] },
@@ -19,13 +25,19 @@ export const seats = {
   P1:{ name:'账务席', lanes:['payment'] },
 };
 export const phases = {
-  self:'自助中', queued:'等待人工', active:'人工服务中', resolved:'已办结', left:'已离队',
+  self:'自助中', queued:'等待人工', deferred:'已暂缓', active:'人工服务中',
+  resolved:'已办结', left:'已离队',
 };
 export const events = {
   start:'开始咨询', retry:'补充自助', request:'转人工', closeSelf:'自助办结',
   abandon:'离开队列', claim:'人工接待', reply:'坐席记录', resolve:'人工办结',
+  publishNotice:'刊发设施公告', withdrawNotice:'撤回设施公告',
+  defer:'按公告暂缓', resume:'恢复等待', keepWaiting:'选择继续等待',
 };
 
 export function menu() {
   return Object.entries(services).map(([id, item]) => ({ id, label:item.name }));
+}
+export function facilityMenu() {
+  return Object.entries(facilities).map(([id, item]) => ({ id, label:item.name }));
 }

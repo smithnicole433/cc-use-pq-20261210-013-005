@@ -22,6 +22,8 @@ export function pulse(state,options) {
       ? 'requests' : transfers[event.action];
     if (name === 'requests') activeQueue.add(event.id);
     if (name === 'claims' || name === 'left') activeQueue.delete(event.id);
+    if (event.action === 'defer') activeQueue.delete(event.id);
+    if (event.action === 'resume') activeQueue.add(event.id);
     if (event.minute < from) {
       starting=activeQueue.size;
       continue;

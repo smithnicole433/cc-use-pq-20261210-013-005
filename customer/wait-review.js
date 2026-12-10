@@ -2,9 +2,9 @@ import { link,make,minute,select,field,stateText,table } from './ui.js';
 import { get,qs } from './http-client.js';
 
 function waitingRows(items) {
-  return table('所选时点未领取服务',['服务号','类别','等候','入队','级别'],
+  return table('所选时点未领取服务',['服务号','类别','等候','入队','级别','说明'],
     items.map(row => [link(row.id,'/evidence?'+qs({ id:row.id })),row.category,row.waited+' 分钟',
-      minute(row.arrived),row.priority ? '优先':'普通']));
+      minute(row.arrived),row.priority ? '优先':'普通',row.hold ?? '可按班次领取']));
 }
 function summary(view) {
   const byLane=table('等候队列汇总',['方向','当前等待','最长等候'],view.lanes.map(row =>

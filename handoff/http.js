@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname,join,resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { menu } from '../intake/service.js';
+import { facilityMenu,menu } from '../intake/service.js';
 import { openLedger } from './ledger.js';
 import { archive,customer,desk,pageFrom,supervision } from './projections.js';
 import { exportPulse,pulse } from './review.js';
@@ -45,7 +45,8 @@ async function json(req) {
 function projection(store,req,res,path,params) {
   const state=store.current();
   const id=params.get('id');
-  if (path === '/api/home') return send(res,{ revision:state.revision,minute:state.minute,categories:menu() });
+  if (path === '/api/home') return send(res,{ revision:state.revision,minute:state.minute,
+    categories:menu(),facilities:facilityMenu() });
   if (path === '/api/customer') {
     const view=customer(state,id,req.headers['x-service-proof']);
     const tag='"customer-'+view.id+'-'+view.revision+'"';

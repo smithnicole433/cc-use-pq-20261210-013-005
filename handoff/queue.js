@@ -6,11 +6,17 @@ export function ordered(state,lane) {
   return Object.values(state.calls).filter(row => row.lane === lane && row.phase === 'queued')
     .sort((a,b) => a.rank-b.rank || a.queued-b.queued || a.serial-b.serial);
 }
+export function retained(state,lane) {
+  entry(lanes,lane,'接待队列');
+  return Object.values(state.calls).filter(row => row.lane === lane && row.phase === 'deferred')
+    .sort((a,b) => a.rank-b.rank || a.queued-b.queued || a.serial-b.serial);
+}
 export function taskLane(state,id) {
   const who=entry(seats,id,'坐席');
   const active=Object.values(state.calls).find(row => row.seat === id && row.phase === 'active');
   const waiting=who.lanes.flatMap(lane => ordered(state,lane));
-  return { active, waiting, who };
+  const held=who.lanes.flatMap(lane => retained(state,lane));
+  return { active, waiting, held, who };
 }
 export function selectable(state,seat) {
   const view=taskLane(state,seat);
@@ -19,6 +25,8 @@ export function selectable(state,seat) {
   return view.waiting[0];
 }
 export function placement(state,call) {
-  if (call.phase !== 'queued') return null;
-  return 1+ordered(state,call.lane).findIndex(item => item.id === call.id);
+  if (call.phase !== 'queued' && call.phase !== 'deferred') return null;
+  const queue=[...ordered(state,call.lane),...retained(state,call.lane)]
+    .sort((a,b) => a.rank-b.rank || a.queued-b.queued || a.serial-b.serial);
+  return 1+queue.findIndex(item => item.id === call.id);
 }

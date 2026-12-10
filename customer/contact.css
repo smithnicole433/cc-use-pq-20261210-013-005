@@ -34,5 +34,12 @@ th,td { border-bottom:1px solid #d3e1ef; min-width:5rem; padding:.41rem .58rem; 
 th { background:#eaf0f7; white-space:nowrap; }
 caption { text-align:left; padding:.4rem .55rem; font-weight:700; }
 .latest { border-left:.25rem solid #88a7c6; padding:.6rem; }
+.notice { border-left:.3rem solid #3d7285; }
+.notice-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.5rem; }
+.notice-body { min-block-size:4.5rem; }
+.notice-text { font-weight:650; }
+.notice-live { background:#eef6f8; }
+.notice-actions { margin-bottom:0; }
+.hold { color:#683c16; }
 canvas { display:block; width:100%; height:auto; background:#f5f8fc; }
 [hidden] { display:none; }

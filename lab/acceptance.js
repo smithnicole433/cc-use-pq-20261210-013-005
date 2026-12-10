@@ -146,23 +146,136 @@ async function reports(audit,origin) {
   assert.deepEqual(initialWait.queue.map(row => [row.id,row.waited]),[['R00001',9],['R00002',0]]);
   return { csv,pulse,initialWait,final:await query(origin,'supervision') };
 }
+// 390 px、低速网络下比较同批受影响与无关咨询：从公告出现到决定是否暂缓，
+// 记录正文、数据请求和布局偏移，并确认公告到达时原操作仍可定位。
+async function afternoon(visitor,plain,desk,review,origin) {
+  const clock=(await query(origin,'home')).minute;
+  const later=clock+1;
+  const room=async page => {
+    await page.goto(origin);
+    await title(page,'描述服务问题').waitFor();
+  };
+  await visitor.step('受影响住户开始咨询',async page => {
+    await room(page);
+    await page.getByLabel('咨询类别').selectOption('move');
+    await page.getByLabel('办理情形').selectOption('ordinary');
+    await page.getByLabel('相关设施（可不选）').selectOption('lift');
+    await page.getByLabel('现场分钟').fill(String(later));
+    await page.getByLabel('咨询说明').fill('电梯停用影响搬家安排');
+    await action(page,'开始咨询').click();
+    await title(page,'自助中').waitFor();
+    await page.getByLabel('办理分钟').fill(String(later));
+    await action(page,'转人工').click();
+    await title(page,'等待人工').waitFor();
+  },{ navigation:true });
+  await plain.step('无关住户开始咨询',async page => {
+    await room(page);
+    await page.getByLabel('咨询类别').selectOption('schedule');
+    await page.getByLabel('办理情形').selectOption('ordinary');
+    await page.getByLabel('现场分钟').fill(String(later));
+    await page.getByLabel('咨询说明').fill('只是查服务时间');
+    await action(page,'开始咨询').click();
+    await title(page,'自助中').waitFor();
+    await page.getByLabel('办理分钟').fill(String(later));
+    await action(page,'转人工').click();
+    await title(page,'等待人工').waitFor();
+  },{ navigation:true });
+  await desk.step('综合席刊发设施公告',async page => {
+    await page.goto(origin+'/seat/G1');
+    await page.getByRole('heading',{ name:'综合一席' }).waitFor();
+    await page.getByLabel('影响设施').selectOption('lift');
+    await page.getByLabel('公告正文').fill('一号电梯今日检修，预计 18 时恢复');
+    await action(page,'刊发当班公告').click();
+    await page.getByRole('cell',{ name:'生效中',exact:true }).waitFor();
+  },{ navigation:true });
+  const arrived=await visitor.step('公告经轮询到达时原操作仍可定位',async page => {
+    const leave=action(page,'离开队列');
+    await leave.waitFor();
+    const before=await leave.boundingBox();
+    await page.getByText('一号电梯今日检修，预计 18 时恢复',{ exact:true }).waitFor({ timeout:15000 });
+    const carry=action(page,'继续等待');
+    const defer=action(page,'暂缓等待');
+    await carry.waitFor();
+    await defer.waitFor();
+    const after=await leave.boundingBox();
+    const box=await carry.boundingBox();
+    return { carry:{ x:box.x,y:box.y }, stable:{ dx:after.x-before.x,dy:after.y-before.y },
+      defer:await defer.isVisible(), label:await carry.textContent() };
+  });
+  const untouched=await plain.step('无关住户刷新后公告正文为零',async page => {
+    let bodies=0;
+    let leaked=false;
+    page.on('response',async response => {
+      if (!response.url().includes('/api/customer?')) return;
+      bodies++;
+      const body=await response.text().catch(() => '');
+      if (body.includes('一号电梯')) leaked=true;
+    });
+    await action(page,'读取最新服务状态').click();
+    await page.getByText('本设施暂无当班公告。',{ exact:false })
+      .or(page.getByText('本次咨询未关联具体设施。',{ exact:true })).first().waitFor();
+    await page.waitForTimeout(200);
+    return bodies > 0 && !leaked;
+  });
+  await visitor.step('受影响住户选择暂缓',async page => {
+    await action(page,'暂缓等待').click();
+    await title(page,'已暂缓').waitFor();
+    await page.getByText('当前顺位保持第 1 位',{ exact:false }).waitFor();
+    await action(page,'恢复等待').waitFor();
+    await action(page,'暂缓等待').waitFor({ state:'hidden' });
+  });
+  await desk.step('岗位说明暂缓原号暂不可领',async page => {
+    await action(page,'更新坐席').click();
+    await page.getByText('按公告暂缓中的原号',{ exact:true }).waitFor();
+    const held=page.getByRole('region',{ name:'按公告暂缓中的原号' });
+    await held.getByText('R00003',{ exact:true }).waitFor();
+    const queue=page.getByRole('region',{ name:'待接待队列' });
+    assert.equal(await queue.getByText('R00003',{ exact:true }).count(),0);
+  });
+  await desk.step('撤回公告后原号接续',async page => {
+    await action(page,'撤回公告').click();
+    await page.getByRole('cell',{ name:'已撤回',exact:true }).waitFor();
+    await page.getByText('队首 R00003 当前可领取',{ exact:false }).waitFor();
+  });
+  await visitor.step('原号恢复原顺位',async page => {
+    await action(page,'读取最新服务状态').click();
+    await title(page,'等待人工').waitFor();
+    await page.getByText('当前第 1 位',{ exact:false }).waitFor();
+  });
+  await review.step('主管复盘说明公告与原号',async page => {
+    await page.goto(origin+'/report');
+    await title(page,'班次复盘').waitFor();
+    await page.getByRole('table',{ name:'设施公告与原号' }).waitFor();
+  },{ navigation:true });
+  return { arrived,untouched,clock };
+}
 async function track(browser,mode) {
   const server=listen(resolve('dist',mode));
   const origin=await showOrigin(server);
   const clients=[];
   try {
-    for (const mobile of [true,true,false,false]) clients.push(await browserView(browser,{ mobile }));
-    const [visitor,urgent,desk,review]=clients;
+    for (const mobile of [true,true,false,false,true,true]) clients.push(await browserView(browser,{ mobile }));
+    const [visitor,urgent,desk,review,affected,plain]=clients;
     await begin(visitor,origin);
     const history=await reception(urgent,desk,visitor,origin);
     const result=await reports(review,origin);
+    const notices=await afternoon(affected,plain,desk,review,origin);
     const captures=await Promise.all(clients.map(client => client.finish()));
     for (const report of captures) {
       assert.deepEqual(report.faults,[]);
       assert.equal(report.steps.some(row => row.overflow),false);
       assert.ok(report.execution.length);
     }
-    return { outcome:{ history,...result },captures };
+    const affectedSteps=captures[4].steps;
+    for (const row of affectedSteps) assert.ok(row.cls <= .05,row.title+' · CLS '+row.cls);
+    assert.ok(affectedSteps.some(row => row.data.paths.includes('/api/customer')));
+    assert.equal(notices.untouched,true);
+    assert.ok(notices.arrived.carry.x > 0);
+    assert.equal(notices.arrived.defer,true);
+    assert.deepEqual(notices.arrived.stable,{ dx:0,dy:0 });
+    const plainSteps=captures[5].steps;
+    for (const row of plainSteps) assert.ok(!row.cls || row.cls <= .05,row.title+' · CLS '+row.cls);
+    return { outcome:{ history,...result,notices },captures };
   } finally {
     await Promise.all(clients.map(client => client.close()));
     await new Promise(done => server.close(done));

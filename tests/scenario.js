@@ -14,9 +14,10 @@ export function scenario() {
     state=result.state;
     return result.receipt;
   }
-  function start(category,need='ordinary',minute=state.minute) {
+  function start(category,need='ordinary',minute=state.minute,facility) {
     const proof=randomUUID();
-    const receipt=step('start',{ proof,category,need,minute,summary:'合成服务问题' });
+    const receipt=step('start',{ proof,category,need,minute,summary:'合成服务问题',
+      ...(facility ? { facility } : {}) });
     credentials.set(receipt.id,proof);
     return receipt.id;
   }

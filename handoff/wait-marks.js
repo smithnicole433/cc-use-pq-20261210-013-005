@@ -15,8 +15,10 @@ function waitingAt(state,version) {
     if (event.seq > version) break;
     minute=event.minute;
     if (event.phase === 'queued') {
-      pending.set(event.id,{ id:event.id,lane:event.lane,arrived:event.minute, sequence:event.seq });
+      pending.set(event.id,{ id:event.id,lane:event.lane,arrived:event.minute, sequence:event.seq,held:false });
     }
+    if (event.action === 'defer') pending.get(event.id) && (pending.get(event.id).held=true);
+    if (event.action === 'resume') pending.get(event.id) && (pending.get(event.id).held=false);
     if (event.action === 'claim' || event.action === 'abandon') pending.delete(event.id);
   }
   return { pending,minute };
@@ -32,7 +34,8 @@ function cohorts(queue) {
 function pendingView(state,mark,clock) {
   const call=state.calls[mark.id];
   return { ...mark,category:services[call.category].name,team:lanes[mark.lane],
-    priority:call.rank === 0,waited:clock-mark.arrived };
+    priority:call.rank === 0,waited:clock-mark.arrived,
+    facility:call.facility,hold:mark.held ? '公告暂缓，恢复后回到原顺位' : null };
 }
 
 export function waitMarks(state,options={}) {
@@ -44,7 +47,8 @@ export function waitMarks(state,options={}) {
     version,minute,bands:cohorts(queue),
     lanes:Object.entries(lanes).map(([id, name]) => {
       const subset=queue.filter(row => row.lane === id);
-      return { id,name,count:subset.length,oldest:subset[0]?.waited ?? null };
+      return { id,name,count:subset.length,held:subset.filter(row => row.held).length,
+        oldest:subset.find(row => !row.held)?.waited ?? null };
     }),
     queue,
   };
